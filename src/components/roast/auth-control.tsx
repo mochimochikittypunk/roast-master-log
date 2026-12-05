@@ -1,10 +1,12 @@
 'use client';
 
 import { SignInButton, SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
+import { CLERK_SUPABASE_ENABLED } from '@/lib/features';
 import { LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export const AuthControl = () => {
+    if (!CLERK_SUPABASE_ENABLED) return null;
     return (
         <div className="flex items-center">
             <SignedOut>

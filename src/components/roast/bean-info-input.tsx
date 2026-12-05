@@ -7,7 +7,7 @@ import { useRoast } from "@/context/roast-context";
 import { Input } from "@/components/ui/input";
 import { Combobox } from "@/components/ui/combobox";
 import { createSupabaseClient } from "@/lib/supabase-client";
-import { useAuth } from "@clerk/nextjs";
+import { useIntegrationAuth } from '@/context/integration-context';
 import { AuthControl } from "@/components/roast/auth-control";
 
 type Bean = {
@@ -16,8 +16,8 @@ type Bean = {
 };
 
 export const BeanInfoInput = () => {
-    const { beanName, setBeanName, beanId, setBeanId, beanWeight, setBeanWeight } = useRoast();
-    const { getToken, userId } = useAuth();
+    const { session, beanName, setBeanName, beanId, setBeanId, beanWeight, setBeanWeight } = useRoast();
+    const { getToken, userId } = useIntegrationAuth();
     const [beans, setBeans] = useState<Bean[]>([]);
     const [loading, setLoading] = useState(false);
     const [isManualInput, setIsManualInput] = useState(false);
@@ -56,8 +56,9 @@ export const BeanInfoInput = () => {
     const comboboxItems = beans.map(b => ({ value: b.id, label: b.name }));
 
     return (
-        <div className="flex flex-col gap-2 w-full lg:w-auto lg:flex-row lg:items-center">
-            <div className="w-full lg:w-72 flex gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+            <fieldset disabled={session?.status !== 'ready'} className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex min-w-0 flex-1 gap-2">
                 <div className="flex-1">
                     {userId && !isManualInput ? (
                         <Combobox
@@ -76,18 +77,19 @@ export const BeanInfoInput = () => {
                             placeholder={loading ? "読み込み中..." : "豆を選択"}
                             searchPlaceholder="豆を検索..."
                             emptyText="見つかりません"
-                            className="bg-slate-950 border-slate-700 text-base h-10 w-full justify-between"
+                            className="bg-slate-950 border-slate-700 text-sm h-8 w-full justify-between"
                         />
                     ) : (
                         <Input
                             type="text"
-                            placeholder={userId ? "豆の名称 (手入力)" : "豆の名称 (ログインで在庫連携)"}
+                            maxLength={300}
+                            placeholder="豆の名称"
                             value={beanName}
                             onChange={(e) => {
                                 setBeanName(e.target.value);
-                                if (userId) setBeanId(null); // Clear ID on manual edit
+                                setBeanId(null); // Clear ID on manual edit
                             }}
-                            className="bg-slate-950 border-slate-700 text-base h-10 w-full placeholder:text-slate-600"
+                            className="bg-slate-950 border-slate-700 text-sm h-8 w-full placeholder:text-slate-600"
                         />
                     )}
                 </div>
@@ -103,22 +105,25 @@ export const BeanInfoInput = () => {
                     </Button>
                 )}
             </div>
-            <div className="relative w-full lg:w-32">
+            <div className="relative w-24 shrink-0">
                 <Input
                     type="number"
                     inputMode="decimal"
+                    min="0"
+                    step="0.1"
                     placeholder="投入量"
                     value={beanWeight}
                     onChange={(e) => setBeanWeight(e.target.value)}
-                    className="bg-slate-950 border-slate-700 text-base h-10 w-full pr-8 text-right placeholder:text-slate-600"
+                    className="bg-slate-950 border-slate-700 text-sm h-8 w-full pr-8 text-right placeholder:text-slate-600"
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 font-bold pointer-events-none">
                     g
                 </span>
             </div>
 
-            {/* Auth Buttons - Desktop Only */}
-            <div className="ml-2 hidden lg:block">
+            </fieldset>
+            {/* Authentication remains available on mobile and after roast completion. */}
+            <div className="shrink-0">
                 <AuthControl />
             </div>
         </div>

@@ -1,73 +1,17 @@
 'use client';
 
-import { useRoast } from "@/context/roast-context";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRoast } from '@/context/roast-context';
+import { TimerDisplay } from './timer-display';
 
-export const MetricsPanel = () => {
-    const { dtr, chartDataPoints, currentGas, currentRoRPerSecond, phaseRatios } = useRoast();
-
-    // Get latest reading (including interpolated for real-time display)
-    const latest = chartDataPoints[chartDataPoints.length - 1] || { temperature: 0, ror: 0, isInterpolated: false };
-
-    return (
-        <div className="grid grid-cols-2 gap-2">
-            <Card className="bg-slate-950 border-slate-800">
-                <CardHeader className="pb-1 pt-3 px-3">
-                    <CardTitle className="text-xs text-slate-400 font-medium">Bean Temp</CardTitle>
-                </CardHeader>
-                <CardContent className="pb-3 px-3">
-                    <div className="text-2xl font-bold text-amber-500">
-                        {latest.temperature.toFixed(1)}°C
-                    </div>
-                    {latest.isInterpolated && (
-                        <div className="text-[10px] text-amber-700">予測値</div>
-                    )}
-                </CardContent>
-            </Card>
-
-            <Card className="bg-slate-950 border-slate-800">
-                <CardHeader className="pb-1 pt-3 px-3">
-                    <CardTitle className="text-xs text-slate-400 font-medium">RoR</CardTitle>
-                </CardHeader>
-                <CardContent className="pb-3 px-3">
-                    <div className="text-2xl font-bold text-blue-400">
-                        {currentRoRPerSecond !== null
-                            ? (currentRoRPerSecond * 60).toFixed(1)
-                            : (latest.ror ? latest.ror.toFixed(1) : '0.0')
-                        }
-                    </div>
-                    <div className="text-[10px] text-slate-500">°C/min</div>
-                </CardContent>
-            </Card>
-
-            <Card className="bg-slate-950 border-slate-800">
-                <CardHeader className="pb-1 pt-3 px-3">
-                    <CardTitle className="text-xs text-slate-400 font-medium">Phase Ratio</CardTitle>
-                </CardHeader>
-                <CardContent className="pb-3 px-3">
-                    <div className="text-2xl font-bold text-purple-400">
-                        DTR {dtr.toFixed(1)}%
-                    </div>
-                    {phaseRatios.development > 0 && (
-                        <div className="mt-1 flex h-2 rounded overflow-hidden">
-                            <div className="bg-yellow-500" style={{ width: `${phaseRatios.drying}%` }} />
-                            <div className="bg-orange-500" style={{ width: `${phaseRatios.maillard}%` }} />
-                            <div className="bg-red-600" style={{ width: `${phaseRatios.development}%` }} />
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-
-            <Card className="bg-slate-950 border-slate-800">
-                <CardHeader className="pb-1 pt-3 px-3">
-                    <CardTitle className="text-xs text-slate-400 font-medium">Gas Pressure</CardTitle>
-                </CardHeader>
-                <CardContent className="pb-3 px-3">
-                    <div className="text-2xl font-bold text-slate-200">
-                        {currentGas.toFixed(1)} <span className="text-sm text-slate-500">kPa</span>
-                    </div>
-                </CardContent>
-            </Card>
-        </div>
-    );
-};
+export function MetricsPanel() {
+    const { dtr, currentGas, currentRoRPerSecond, session, formatTime, prediction, isRunning } = useRoast();
+    const latest = session?.dataPoints.at(-1);
+    return <div className="roast-metrics rounded-lg border border-slate-800 bg-slate-900">
+        <div className="roast-metric"><TimerDisplay compact /></div>
+        <div className="roast-metric"><p className="metric-label">実測温度</p><p className="metric-value text-amber-400">{latest ? latest.temperature.toFixed(1) : '—'}<span className="metric-unit">℃</span></p><p className="metric-note">{latest ? `計測 ${formatTime(latest.timestamp)}` : '記録待ち'}</p></div>
+        <div className="roast-metric" title="予測温度はRoRからの推定です。実測値として保存しません。"><p className="metric-label text-orange-300">予測温度</p><p className="metric-value text-orange-400">{isRunning && prediction.estimatedTemperature !== null ? prediction.estimatedTemperature.toFixed(1) : '—'}<span className="metric-unit">℃</span></p><p className="metric-note">{!isRunning ? '焙煎中に自動予測' : prediction.status === 'stale' || prediction.status === 'bounded' ? '実測を更新してください' : prediction.estimatedAt !== null ? `${formatTime(prediction.estimatedAt)} 時点の推定` : '実測2点・5秒以上で開始'}</p></div>
+        <div className="roast-metric"><p className="metric-label">RoR</p><p className="metric-value text-blue-400">{currentRoRPerSecond === null ? '—' : (currentRoRPerSecond * 60).toFixed(1)}</p><p className="metric-note">℃ / 分</p></div>
+        <div className="roast-metric"><p className="metric-label">DTR</p><p className="metric-value text-violet-400">{dtr.toFixed(1)}<span className="metric-unit">%</span></p><p className="metric-note">デベロップメント</p></div>
+        <div className="roast-metric"><p className="metric-label">火力</p><p className="metric-value text-slate-100">{currentGas.toFixed(1)}<span className="metric-unit">{session?.machine.gasUnit}</span></p><p className="metric-note">Loring Smart Roaster</p></div>
+    </div>;
+}

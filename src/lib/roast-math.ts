@@ -11,29 +11,21 @@ export const calculateRoR = (
     history: DataPoint[],
     windowSeconds: number = 30
 ): number => {
-    if (history.length === 0) return 0;
-
-    // Find the point ~windowSeconds ago
-    const targetTime = currentTime - windowSeconds;
-
-    // Simple approach: Find closest point
-    let pastPoint = history.find(p => p.timestamp >= targetTime);
-
-    // If no point found within window (data is sparse), use the most recent point
-    if (!pastPoint && history.length > 0) {
-        pastPoint = history[history.length - 1];
+    if (!Number.isFinite(currentTemp) || !Number.isFinite(currentTime) || !Number.isFinite(windowSeconds) || windowSeconds <= 0) return 0;
+    const points = history.filter(p => !p.isInterpolated && Number.isFinite(p.temperature) && Number.isFinite(p.timestamp) && p.timestamp < currentTime)
+        .sort((a, b) => a.timestamp - b.timestamp);
+    if (!points.length) return 0;
+    const targetTime = Math.max(points[0].timestamp, currentTime - windowSeconds);
+    if (targetTime >= currentTime) return 0;
+    const right = points.findIndex(p => p.timestamp >= targetTime);
+    let pastTemp: number;
+    if (right === 0) pastTemp = points[0].temperature;
+    else {
+        const a = right < 0 ? points[points.length - 1] : points[right - 1];
+        const b = right < 0 ? { timestamp: currentTime, temperature: currentTemp } : points[right];
+        pastTemp = a.temperature + (b.temperature - a.temperature) * (targetTime - a.timestamp) / (b.timestamp - a.timestamp);
     }
-
-    if (!pastPoint) return 0;
-    if (pastPoint.timestamp === currentTime) return 0; // Avoid divide by zero if duplicate
-
-    const tempDiff = currentTemp - pastPoint.temperature;
-    const timeDiff = currentTime - pastPoint.timestamp;
-
-    if (timeDiff <= 0) return 0;
-
-    // RoR = (TempDiff / TimeDiffSeconds) * 60
-    return (tempDiff / timeDiff) * 60;
+    return (currentTemp - pastTemp) / (currentTime - targetTime) * 60;
 };
 
 /**
@@ -47,6 +39,12 @@ export const calculateDTR = (
     if (totalTime === 0) return 0;
     return (currentDevTime / totalTime) * 100;
 };
+
+/** Unknown or out-of-order phases must not fabricate a drying time or sum above 100%. */
+export function calculatePhaseRatios(total: number, yellow: number | null, crack: number | null) {
+    if (total <= 0 || yellow === null || crack === null || yellow < 0 || yellow > crack || crack > total) return null;
+    return { drying: yellow / total * 100, maillard: (crack - yellow) / total * 100, development: (total - crack) / total * 100 };
+}
 
 /**
  * Estimate finish time for a target DTR
@@ -101,14 +99,14 @@ export const interpolateTemperature = (
 };
 
 /**
- * Estimate the timestamp when Bean Temp reached a target temperature (default: 140°C).
+ * Estimate the timestamp when Bean Temp reached a target temperature (default: 170°C).
  * Used to auto-estimate Yellow Point when the user skips the Yellow button.
  * Scans recorded dataPoints and linearly interpolates between the two points
  * surrounding the target temperature.
  */
-export const estimateYellowTime = (
+export const estimateTemperatureTime = (
     dataPoints: DataPoint[],
-    targetTemp: number = 140
+    targetTemp: number = 170
 ): number | null => {
     for (let i = 1; i < dataPoints.length; i++) {
         const prev = dataPoints[i - 1];
@@ -160,3 +158,6 @@ export const interpolateRoR = (
 ): number => {
     return baseRoR + rorChangeRate * elapsedSeconds;
 };
+
+/** Loring default yellow threshold; crossings are detected on the rising leg only. */
+export const estimateYellowTime = (points: DataPoint[], targetTemp = 170) => estimateTemperatureTime(points, targetTemp);

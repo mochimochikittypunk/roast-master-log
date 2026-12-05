@@ -1,97 +1,25 @@
 'use client';
 
-import { useState } from 'react';
-import { Dialog, DialogContent, DialogTrigger, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTrigger, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { HelpCircle } from 'lucide-react';
-import Image from 'next/image';
 
-export const GuideDialog = ({ compact = false }: { compact?: boolean }) => {
-    return (
-        <Dialog>
-            <DialogTrigger asChild>
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className={`text-xs font-bold border-slate-600 text-slate-300 hover:text-amber-400 hover:border-amber-400 h-8 ${compact ? 'w-full justify-center' : ''}`}
-                    title="使い方ガイド"
-                >
-                    使い方
-                </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto bg-slate-900 border-slate-800">
-                <DialogHeader>
-                    <DialogTitle className="text-xl text-amber-500">Roast Master Log - 使い方ガイド</DialogTitle>
-                    <DialogDescription className="text-slate-400">
-                        焙煎画面の基本的な使い方
-                    </DialogDescription>
-                </DialogHeader>
-
-                <div className="space-y-6">
-                    {/* Annotated Screenshot */}
-                    {/* Annotated Screenshot */}
-                    <div className="relative w-full aspect-[16/10] bg-slate-950 rounded-lg overflow-hidden border border-slate-700">
-                        <Image
-                            src="/roast_guide_v3.png"
-                            alt="Interface Guide"
-                            fill
-                            className="object-contain"
-                        />
-
-                        {/* Overlays / Annotations - Removed in favor of embedded annotations */}
-                    </div>
-
-                    {/* Step-by-Step Flow */}
-                    <div className="space-y-4 text-slate-300">
-                        <h3 className="text-lg font-bold text-slate-200 border-b border-slate-700 pb-2">基本的な流れ</h3>
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div className="bg-slate-950 p-4 rounded border border-slate-800">
-                                <span className="block text-amber-500 font-bold mb-2">ステップ 1: 準備・開始</span>
-                                <p className="text-sm">
-                                    <strong>生豆の名称</strong>を選択または手入力し、<strong>Initial Gas / Damper</strong> を設定します。
-                                    投入温度を入力したら、<strong className="text-green-400">START</strong> ボタンで焙煎を開始します。
-                                </p>
-                            </div>
-
-                            <div className="bg-slate-950 p-4 rounded border border-slate-800">
-                                <span className="block text-amber-500 font-bold mb-2">ステップ 2: 記録・操作</span>
-                                <p className="text-sm">
-                                    <strong>Yellow Point</strong> や <strong>1st Crack</strong> ボタンでイベントを記録します。
-                                    Gas/Damperの変更は即座にグラフに反映されます。
-                                    間違えた場合は <strong className="text-slate-400">Undo</strong> ボタンで直前の操作を取り消せます。
-                                </p>
-                            </div>
-
-                            <div className="bg-slate-950 p-4 rounded border border-slate-800">
-                                <span className="block text-amber-500 font-bold mb-2">ステップ 3: 終了・保存</span>
-                                <p className="text-sm">
-                                    <strong className="text-red-400">End Roast</strong> ボタンで終了します。
-                                    自動的にスクリーンショットが生成され、ログインしていれば豆の在庫が自動で引き落とされます。
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="bg-slate-950 p-4 rounded border border-slate-800 mt-4">
-                            <h4 className="font-bold text-slate-200 mb-2">新機能・便利な機能</h4>
-                            <ul className="list-disc list-inside text-sm text-slate-400 space-y-1">
-                                <li><strong>豆名称の入力切替</strong>: キーボードアイコンで「手入力」、リストアイコンで「在庫から選択」を切り替えられます。</li>
-                                <li><strong>Damperチャート</strong>: 緑色の波計でダンパー開度（0-100%）を表示します。</li>
-                                <li><strong>RoR軸</strong>: 青色のRoR（上昇率）軸は右側に表示されます。</li>
-                                <li><strong>Undo機能</strong>: 温度記録やイベント記録を1手戻すことができます。</li>
-                            </ul>
-                        </div>
-                    </div>
-                </div>
-
-                <DialogFooter className="mt-4 sm:justify-center">
-                    <DialogClose asChild>
-                        <Button type="button" variant="secondary" className="w-full sm:w-auto min-w-[100px]">
-                            閉じる
-                        </Button>
-                    </DialogClose>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog >
-    );
-};
+export function GuideDialog({ compact = false }: { compact?: boolean }) {
+    return <Dialog>
+        <DialogTrigger asChild><Button variant="outline" size={compact ? 'sm' : 'default'} className="border-slate-700">使い方</Button></DialogTrigger>
+        <DialogContent className="max-h-[90vh] overflow-auto bg-slate-950 text-slate-100 border-slate-700">
+            <DialogHeader><DialogTitle>焙煎ログの使い方</DialogTitle><DialogDescription className="text-slate-400">記録して、振り返って、次の焙煎に活かせます。</DialogDescription></DialogHeader>
+            <ol className="list-decimal space-y-4 pl-5 text-sm text-slate-300">
+                <li>豆・投入量と、必要なら焙煎機・温度計の設定を入力します。投入温度を入力して「焙煎を開始」を押します。温度は省略もできます。</li>
+                <li>温度欄に触れると計測時刻が固定されます。温度を入力し「記録」またはEnterで確定します。計測秒は修正でき、「今の時刻」で取り直せます。</li>
+                <li>「黄変」「1ハゼ開始」は温度なしで即記録します。手動記録がなければ、温度が上昇して170℃・203℃に達した時刻を自動記録します。火力は0〜100%で入力し、Enterまたは欄外で確定します。±1ボタンは即記録します。間違いは「取り消す」で戻せます。</li>
+                <li>「排出・保存して終了」で履歴に追加します。味のメモを残し、「履歴・データ」でグラフや時系列を確認できます。PNG・JSON・CSVを書き出せます。</li>
+                <li>履歴から「この条件で次の焙煎」を選ぶと、豆・投入量・測定位置と初期火力を引き継ぎます。参考曲線と次の操作を見ながら記録できます。在庫の豆は改めて選択してください。</li>
+            </ol>
+            <p className="text-xs text-amber-200">「保存せず終了・リセット」で操作ミスの記録を破棄できます。在庫は減算しません。ブラウザを閉じる・ページ離脱・再読み込みでも進行中の記録はリセットされます。残したい場合は必ず保存して終了してください。</p>
+            <p className="text-xs text-orange-300">RoR予測：実測2点以上・5秒以上の間隔から、最新実測以降の予測温度をオレンジの点線で毎秒描きます。最後の実測から120秒で延長を止め、新しい実測で再開します。予測値は保存や自動イベント判定には使いません。</p>
+            <p className="text-xs text-amber-200">保存先はこのブラウザです。認証・在庫連携は現在停止中です。クラウド同期はしません。JSONを定期的にバックアップしてください。別端末ではJSONを読み込めます。</p>
+            <p className="text-xs text-slate-400">自動イベントは記録した温度間から到達時刻を推定し、「自動」と表示します。投入直後の高温や下降中には記録しません。自動記録後も手動ボタンで時刻を変更できます。</p>
+            <p className="text-xs text-slate-400">再読み込み後に未保存の焙煎は再開しません。グラフの点は実測で、参考温度の数値は記録間の補間です。機材や測定位置が違う場合は、同じ数値をそのまま再現目標にしないでください。</p>
+        </DialogContent>
+    </Dialog>;
+}

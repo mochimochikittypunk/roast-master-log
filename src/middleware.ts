@@ -1,6 +1,8 @@
+import { NextResponse } from 'next/server';
+import { CLERK_SUPABASE_ENABLED } from './lib/features';
 import { clerkMiddleware } from "@clerk/nextjs/server";
 
-export default clerkMiddleware();
+export default CLERK_SUPABASE_ENABLED ? clerkMiddleware() : function middleware() { return NextResponse.next(); };
 
 export const config = {
     matcher: [

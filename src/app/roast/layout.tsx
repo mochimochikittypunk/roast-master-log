@@ -6,7 +6,7 @@ import { ReactNode } from "react";
 export default function RoastLayout({ children }: { children: ReactNode }) {
     return (
         <RoastProvider>
-            <div className="min-h-screen bg-slate-950 text-slate-100 p-4">
+            <div className="roast-layout min-h-screen bg-slate-950 text-slate-100 p-2">
                 {children}
             </div>
         </RoastProvider>

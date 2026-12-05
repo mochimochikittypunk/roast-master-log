@@ -1,180 +1,55 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
-import { LayoutDashboard, PanelLeftClose, Undo2 } from 'lucide-react';
-
-import { ControlPanel } from "@/components/roast/control-panel";
-import { TimerDisplay } from "@/components/roast/timer-display";
-import { ChartBoard } from "@/components/roast/chart-board";
-import { MetricsPanel } from "@/components/roast/metrics-panel";
-import { ManualInput } from "@/components/roast/manual-input";
-import { GuideDialog } from "@/components/roast/guide-dialog";
-import { BeanInfoInput } from "@/components/roast/bean-info-input";
-import { useRoast } from "@/context/roast-context";
-import { AuthControl } from "@/components/roast/auth-control";
-
+import { ControlPanel } from '@/components/roast/control-panel';
+import { ChartBoard } from '@/components/roast/chart-board';
+import { MetricsPanel } from '@/components/roast/metrics-panel';
+import { ManualInput } from '@/components/roast/manual-input';
+import { GuideDialog } from '@/components/roast/guide-dialog';
+import { BeanInfoInput } from '@/components/roast/bean-info-input';
+import { RoastHistory, GhostPanel } from '@/components/roast/roast-history';
+import { MachineSettingsDialog, CurrentTimelineDialog } from '@/components/roast/workspace-dialogs';
+import { useRoast } from '@/context/roast-context';
 import packageJson from '../../../package.json';
 
-type ViewMode = 'live' | 'simple';
 const STORAGE_KEY = 'roast-view-mode';
-const MOBILE_BREAKPOINT = 768;
+function subscribe(callback: () => void) {
+    window.addEventListener('resize', callback);
+    window.addEventListener('storage', callback);
+    window.addEventListener('roast-view-change', callback);
+    return () => {
+        window.removeEventListener('resize', callback);
+        window.removeEventListener('storage', callback);
+        window.removeEventListener('roast-view-change', callback);
+    };
+}
+function getView(): 'simple' | 'live' {
+    try { const saved = localStorage.getItem(STORAGE_KEY); if (saved === 'simple' || saved === 'live') return saved; } catch { /* Use the responsive default. */ }
+    return window.innerWidth < 768 ? 'simple' : 'live';
+}
 
 export default function RoastPage() {
-    const [viewMode, setViewMode] = useState<ViewMode>('live');
-    // Track if the user has manually overridden the auto-detected mode
-    const [hasManualOverride, setHasManualOverride] = useState(false);
-    const { undoLast, canUndo } = useRoast();
-
-    // On mount: detect mobile and restore saved preference
-    useEffect(() => {
-        const saved = localStorage.getItem(STORAGE_KEY) as ViewMode | null;
-        if (saved === 'live' || saved === 'simple') {
-            setViewMode(saved);
-            setHasManualOverride(true);
-        } else if (window.innerWidth < MOBILE_BREAKPOINT) {
-            // Auto-switch to simple on mobile if no user preference saved
-            setViewMode('simple');
-        }
-    }, []);
-
-    // Listen for resize: only auto-switch if user hasn't manually overridden
-    useEffect(() => {
-        const handleResize = () => {
-            if (!hasManualOverride) {
-                setViewMode(window.innerWidth < MOBILE_BREAKPOINT ? 'simple' : 'live');
-            }
-        };
-        window.addEventListener('resize', handleResize);
-        return () => window.removeEventListener('resize', handleResize);
-    }, [hasManualOverride]);
-
-    const toggleViewMode = () => {
-        const next: ViewMode = viewMode === 'live' ? 'simple' : 'live';
-        setViewMode(next);
-        setHasManualOverride(true);
-        localStorage.setItem(STORAGE_KEY, next);
-    };
-
-    const isSimple = viewMode === 'simple';
-
-    const UndoButton = ({ compact = false }: { compact?: boolean }) => (
-        <Button
-            onClick={undoLast}
-            variant="outline"
-            size={compact ? "sm" : "default"}
-            className={`border-slate-700 hover:bg-slate-800 text-slate-400 ${compact ? 'h-8 text-xs px-2 w-full justify-center' : ''}`}
-            disabled={!canUndo}
-        >
-            <Undo2 className={`${compact ? 'mr-1 h-3 w-3' : 'mr-2 h-4 w-4'}`} /> Undo
-        </Button>
-    );
-
-    return (
-        <div className="h-full transition-all duration-300">
-            {/* View Mode Toggle FAB */}
-            <div className="fixed bottom-4 right-4 z-50">
-                <Button
-                    onClick={toggleViewMode}
-                    variant="outline"
-                    size="icon"
-                    className="rounded-full bg-slate-800 border-slate-700 shadow-xl"
-                    title={isSimple ? 'Switch to Live Mode' : 'Switch to Simple Mode'}
-                >
-                    {isSimple
-                        ? <LayoutDashboard className="h-5 w-5 text-amber-400" />
-                        : <PanelLeftClose className="h-5 w-5" />
-                    }
-                </Button>
-            </div>
-
-            <div className="flex flex-col gap-4 h-[calc(100vh-2rem)]">
-
-                {/* Header / Timer Area */}
-                <div className={`${isSimple ? 'flex-col items-stretch gap-4' : 'flex justify-between items-center'} bg-slate-900 p-4 rounded-xl border border-slate-800 shrink-0`}>
-                    <div className={`flex items-center gap-4 ${isSimple ? 'justify-between' : ''}`}>
-                        <div className="flex flex-col">
-                            <div className="flex items-center gap-2">
-                                <h1 className={`${isSimple ? 'text-xl' : 'text-2xl'} font-bold text-amber-500 whitespace-nowrap`}>Roast Master</h1>
-                                <div className="lg:hidden">
-                                    <AuthControl />
-                                </div>
-                            </div>
-                            <span className="text-[10px] text-slate-600 font-mono">v{packageJson.version}</span>
-                        </div>
-                        {isSimple && <TimerDisplay compact={true} />}
-                    </div>
-
-                    {/* Middle Section: Bean Info */}
-                    <div className={`${isSimple ? 'w-full' : 'flex-1 px-8'}`}>
-                        <BeanInfoInput />
-                    </div>
-
-                    <div className={`flex items-start gap-2 ${isSimple ? 'justify-between' : 'items-center'}`}>
-                        <ManualInput />
-
-                        {/* Right side controls */}
-                        {isSimple ? (
-                            <div className="flex flex-col gap-2">
-                                <UndoButton compact />
-                                <GuideDialog compact />
-                            </div>
-                        ) : (
-                            <>
-                                <UndoButton />
-                                <GuideDialog />
-                            </>
-                        )}
-                    </div>
-                </div>
-
-                {/* ─────────────────────────────────────────
-                    LIVE MODE: Chart left + sidebar right
-                ───────────────────────────────────────── */}
-                {!isSimple && (
-                    <div className="flex flex-1 min-h-0 overflow-hidden flex-row gap-3">
-                        {/* Chart */}
-                        <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex-1 h-full">
-                            <ChartBoard />
-                        </div>
-
-                        {/* Sidebar */}
-                        <div className="w-[320px] flex flex-col gap-4 h-full overflow-y-auto pr-2 shrink-0">
-                            <TimerDisplay />
-
-                            <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 shrink-0">
-                                <MetricsPanel />
-                            </div>
-
-                            <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 shrink-0">
-                                <ControlPanel />
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* ─────────────────────────────────────────
-                    SIMPLE MODE: Full-width single column
-                ───────────────────────────────────────── */}
-                {isSimple && (
-                    <div className="flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto pb-20">
-                        {/* Timer — large, full-width */}
-                        <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 shrink-0 flex items-center justify-center">
-                            <TimerDisplay />
-                        </div>
-
-                        {/* Metrics: Bean Temp / RoR / DTR */}
-                        <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 shrink-0">
-                            <MetricsPanel />
-                        </div>
-
-                        {/* Controls: Gas / Damper / Start / Phase buttons */}
-                        <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 shrink-0">
-                            <ControlPanel />
-                        </div>
-                    </div>
-                )}
-            </div>
+    const viewMode = useSyncExternalStore(subscribe, getView, () => 'live');
+    const { undoLast, canUndo, session, isRunning, isPersisted } = useRoast();
+    return <main id="roast-workspace" className={`roast-dashboard ${viewMode === 'simple' ? 'is-simple' : ''}`}>
+        <header className="roast-toolbar">
+            <div className="flex shrink-0 items-baseline gap-2"><h1 className="text-lg font-bold text-amber-500">Roast Master</h1><span className="text-[10px] text-slate-500">v{packageJson.version}</span></div>
+            <nav aria-label="焙煎ツール" className="flex flex-wrap items-center gap-1.5">
+                <Button variant="outline" size="sm" onClick={undoLast} disabled={!canUndo}>取り消す</Button>
+                <RoastHistory /><CurrentTimelineDialog /><MachineSettingsDialog /><GuideDialog compact />
+                <Button variant="outline" size="sm" onClick={() => {
+                    try { localStorage.setItem(STORAGE_KEY, viewMode === 'live' ? 'simple' : 'live'); window.dispatchEvent(new Event('roast-view-change')); } catch { /* Keep the current view when storage is unavailable. */ }
+                }}>{viewMode === 'live' ? '数値表示' : 'グラフ表示'}</Button>
+            </nav>
+        </header>
+        <div className="roast-preparation"><BeanInfoInput /><span title={session?.machine.probe || '測定位置は機材設定から登録'} className="min-w-0 max-w-[40%] truncate text-[11px] text-slate-500">{session?.machine.probe || '測定位置は機材設定から登録'}</span></div>
+        <MetricsPanel />
+        <GhostPanel />
+        <div className="roast-content">
+            <section aria-label="焙煎グラフ" className="roast-chart-area rounded-lg border border-slate-800 bg-slate-900 p-2"><ChartBoard fill /></section>
+            <aside aria-label="焙煎の記録と操作" className="roast-operation-area rounded-lg border border-slate-800 bg-slate-900 p-3"><ManualInput /><ControlPanel /></aside>
         </div>
-    );
+        <footer className={`text-[11px] ${!isPersisted ? 'text-amber-300' : 'text-slate-500'}`}>{!isPersisted ? '端末への保存に失敗しています。JSONでバックアップしてください。' : isRunning ? '記録中：残したいログは「保存して終了」。閉じる・再読み込みは未保存の記録をリセットします。' : '保存済みのログは「履歴・データ」から確認できます。'}</footer>
+    </main>;
 }

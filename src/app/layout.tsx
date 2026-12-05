@@ -12,13 +12,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-import {
-  ClerkProvider,
-  SignInButton,
-  SignedIn,
-  SignedOut,
-  UserButton
-} from '@clerk/nextjs'
+import { IntegrationProvider } from '@/context/integration-context'
 
 export const metadata: Metadata = {
   title: "Roast Master Log",
@@ -31,15 +25,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <ClerkProvider>
-      <html lang="en">
+    <IntegrationProvider>
+      <html lang="ja" className="dark">
         <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-          <header className="flex justify-end p-4 bg-slate-950 border-b border-slate-800 absolute top-0 right-0 z-50">
-            {/* Auth moved to BeanInfoInput */}
-          </header>
           {children}
         </body>
       </html>
-    </ClerkProvider>
+    </IntegrationProvider>
   );
 }

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { DataPoint, RoastEvent, RoastPhase } from '@/types';
-import { calculateDTR, estimateFinishTime, estimateYellowTime } from '@/lib/roast-math';
+import { calculateDTR, calculatePhaseRatios, estimateFinishTime, estimateYellowTime } from '@/lib/roast-math';
 
 export interface PhaseRatios {
     drying: number;     // 0-100%
@@ -50,28 +50,14 @@ export const useRoastingMath = (
         const yellowEvent = events.find(e => e.name === 'Yellow' || e.name === 'Dry End');
         if (yellowEvent) return yellowEvent.timestamp;
 
-        // Yellow not entered → estimate 140°C arrival time from dataPoints
-        return estimateYellowTime(dataPoints) ?? 0;
+        // Yellow not entered → estimate 170°C arrival time from dataPoints
+        return estimateYellowTime(dataPoints);
     }, [events, dataPoints]);
 
-    // Phase Ratios (calculated once 1st Crack is entered)
-    const phaseRatios: PhaseRatios = useMemo(() => {
-        if (currentTime <= 0) return { drying: 0, maillard: 0, development: 0 };
+    const fcTime = events.find(e => e.name === '1st Crack' || e.name === 'First Crack')?.timestamp ?? null;
+    const phaseOrderInvalid = effectiveYellowTime !== null && fcTime !== null && effectiveYellowTime > fcTime;
+    const phaseRatios = useMemo<PhaseRatios>(() => calculatePhaseRatios(currentTime, effectiveYellowTime, fcTime)
+        ?? { drying: 0, maillard: 0, development: 0 }, [currentTime, effectiveYellowTime, fcTime]);
 
-        const fcEvent = events.find(e => e.name === '1st Crack' || e.name === 'First Crack');
-        if (!fcEvent) return { drying: 0, maillard: 0, development: 0 };
-
-        const fcTime = fcEvent.timestamp;
-        const devRatio = ((currentTime - fcTime) / currentTime) * 100;
-        const dryRatio = (effectiveYellowTime / currentTime) * 100;
-        const mailRatio = ((fcTime - effectiveYellowTime) / currentTime) * 100;
-
-        return {
-            drying: Math.max(0, dryRatio),
-            maillard: Math.max(0, mailRatio),
-            development: Math.max(0, devRatio)
-        };
-    }, [currentTime, events, effectiveYellowTime]);
-
-    return { currentPhase, dtr, getEstimatedEndTime, phaseRatios };
+    return { currentPhase, dtr, getEstimatedEndTime, phaseRatios, phaseOrderInvalid };
 };

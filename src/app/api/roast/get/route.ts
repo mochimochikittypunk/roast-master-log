@@ -1,8 +1,11 @@
+import { checkLegacySheetsAccess } from '@/lib/legacy-sheets-access';
 import { getRoastLogs } from '@/lib/sheets';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(req: NextRequest) {
     try {
+        const denied = await checkLegacySheetsAccess();
+        if (denied) return denied;
         const { searchParams } = new URL(req.url);
         const indexStr = searchParams.get('index');
 
@@ -10,7 +13,8 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: 'Index is required' }, { status: 400 });
         }
 
-        const index = parseInt(indexStr, 10);
+        const index = Number(indexStr);
+        if (!/^\d+$/.test(indexStr) || !Number.isSafeInteger(index)) return NextResponse.json({ error: 'Invalid index' }, { status: 400 });
         const rows = await getRoastLogs();
 
         // rows[0] is header. So 0-based index from list corresponds to rows[index + 1]
@@ -37,6 +41,9 @@ export async function GET(req: NextRequest) {
             id: index,
             date,
             title,
+            weight,
+            duration,
+            dtr,
             ...parsedData
         });
 

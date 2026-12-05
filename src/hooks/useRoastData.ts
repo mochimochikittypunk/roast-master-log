@@ -10,7 +10,6 @@ export const useRoastData = () => {
     const [dataPoints, setDataPoints] = useState<DataPoint[]>([]);
     const [events, setEvents] = useState<RoastEvent[]>([]);
     const [currentGas, setCurrentGas] = useState(0);
-    const [currentDamper, setCurrentDamper] = useState(0); // 0-100%
     const [beanName, setBeanName] = useState('');
     const [beanId, setBeanId] = useState<string | null>(null);
     const [beanWeight, setBeanWeight] = useState('');
@@ -25,12 +24,11 @@ export const useRoastData = () => {
                 timestamp,
                 temperature,
                 ror,
-                gas: currentGas,
-                damper: currentDamper
+                gas: currentGas
             }];
         });
         setUndoStack(prev => [...prev, { type: 'reading' }]);
-    }, [currentGas, currentDamper]);
+    }, [currentGas]);
 
     const logEvent = useCallback((name: string, timestamp: number, temperature: number, type: RoastEvent['type']) => {
         setEvents(prev => [...prev, { name, timestamp, temperature, type }]);
@@ -43,10 +41,6 @@ export const useRoastData = () => {
 
     const setGas = useCallback((value: number) => {
         setCurrentGas(value);
-    }, []);
-
-    const setDamper = useCallback((value: number) => {
-        setCurrentDamper(value);
     }, []);
 
     const canUndo = undoStack.length > 0 && dataPoints.length > 1;
@@ -77,7 +71,6 @@ export const useRoastData = () => {
         setDataPoints([]);
         setEvents([]);
         setCurrentGas(0);
-        setCurrentDamper(0);
         setUndoStack([]);
     }, []);
 
@@ -88,11 +81,9 @@ export const useRoastData = () => {
         addReading,
         logEvent,
         setGas,
-        setDamper,
         resetData,
         undoLast,
         canUndo,
-        currentDamper,
         beanName,
         setBeanName,
         beanId,
