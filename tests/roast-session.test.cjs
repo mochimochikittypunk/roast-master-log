@@ -12,7 +12,7 @@ require.extensions['.ts'] = (module, filename) => {
     module.require = id => actualRequire(id.startsWith('@/') ? path.join(__dirname, '../src', id.slice(2)) : id);
     module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, filename);
 };
-const { newSession, resetSession, discardRunningRoast, restoreStore, loadStoredRoasts, saveStoredRoasts, asLoringSession, recordPhase, sessionFromReference, startSession, endSession, elapsed, recordReading, changeControl, referenceTemperature, chartPoints, parseStore, parseImport } = require('../src/lib/roast-session.ts');
+const { newSession, resetSession, discardRunningRoast, restoreStore, loadStoredRoasts, saveStoredRoasts, asLoringSession, recordPhase, sessionFromReference, startSession, endSession, elapsed, recordReading, submitReading, changeControl, referenceTemperature, chartPoints, parseStore, parseImport } = require('../src/lib/roast-session.ts');
 const { createPredictionModel, predictTemperature, PREDICTION_LIMIT_SECONDS } = require('../src/lib/roast-prediction.ts');
 const { calculateDTR, calculateRoR, calculatePhaseRatios } = require('../src/lib/roast-math.ts');
 const { buildChartRows } = require('../src/lib/roast-chart.ts');
@@ -752,4 +752,48 @@ test('ETN timing reproduction: 203C saved at 7:42 but confirmed at 8:36.889 infl
     near((reading.recordedAt - draft.startedAt) / 1000 - reading.timestamp, 54.889);
     // Confirmation is not necessarily measurement time. Do not silently rewrite the saved log.
     assert.equal(reading.timestamp, 462);
+});
+
+test('HNW reproduction: the stored 8:24 crack yields 16.4% at 10:03, despite confirmation at 9:14', () => {
+    const origin = 100000;
+    let draft = startSession(newSession(), 240, origin);
+    for (const [timestamp, temperature, confirmation] of [
+        [56, 65, 57.174], [82, 76, 87.187], [219, 140, 221.979],
+        [291, 170, 339.727], [369, 185, 430.978], [450, 195, 497.368],
+        [504, 203, 554.204],
+    ]) draft = recordReading(draft, timestamp, temperature, origin + confirmation * 1000);
+    const finished = endSession(draft, origin + 603000);
+    const result = inspectRoastingMath(elapsed(finished), finished.events, finished.dataPoints);
+    assert.equal(result.firstCrack.timestamp, 504);
+    assert.equal(result.developmentTime, 99);
+    near(result.dtr, 16.417910447761194);
+    const last = finished.dataPoints.at(-1);
+    near((last.recordedAt - origin) / 1000 - last.timestamp, 50.204);
+    // A counterfactual, not an automatic correction of the user's measurement time.
+    near(calculateDTR(603 - 554.204, 603), 8.092205638474304);
+});
+
+test('confirmation-time default records HNW 203C at 9:14 and DTR at 8.1%, with no implicit backdating', () => {
+    const origin = 100000;
+    let draft = startSession(newSession(), 100, origin);
+    draft = submitReading(draft, 195, null, origin + 497368);
+    draft = submitReading(draft, 203, null, origin + 554204);
+    assert.equal(draft.dataPoints.at(-1).timestamp, 554);
+    assert.equal(draft.dataPoints.at(-1).recordedAt, origin + 554204);
+    const done = endSession(draft, origin + 603000);
+    const result = inspectRoastingMath(done.duration, done.events, done.dataPoints);
+    assert.equal(result.firstCrack.timestamp, 554);
+    assert.equal(result.developmentTime, 49);
+    near(result.dtr, 49 / 603 * 100);
+    assert.equal(result.dtr.toFixed(1), '8.1');
+});
+
+test('only explicit historical times backdate readings; returning to current time uses the next confirmation', () => {
+    const origin = 100000;
+    let draft = startSession(newSession(), 100, origin);
+    draft = submitReading(draft, 195, 450, origin + 497368);
+    assert.equal(draft.dataPoints.at(-1).timestamp, 450);
+    draft = submitReading(draft, 203, null, origin + 554204);
+    assert.equal(draft.events.find(e => e.name === '1st Crack').timestamp, 554);
+    assert.equal(submitReading(draft, 204, 600, origin + 555000), draft);
 });

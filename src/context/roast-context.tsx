@@ -5,7 +5,7 @@ import { useIntegrationAuth } from '@/context/integration-context';
 import { useInterpolation } from '@/hooks/useInterpolation';
 import { useRoastingMath } from '@/hooks/useRoastingMath';
 import { RoastSession, RoastStore, MachineSettings } from '@/types';
-import { asLoringSession, recordPhase, changeControl, chartPoints, endSession, startSession, elapsed, formatElapsed, newSession, sessionFromReference, parseImport, loadStoredRoasts, saveStoredRoasts, discardRunningRoast, recordReading } from '@/lib/roast-session';
+import { asLoringSession, recordPhase, changeControl, chartPoints, endSession, startSession, elapsed, formatElapsed, newSession, sessionFromReference, parseImport, loadStoredRoasts, saveStoredRoasts, discardRunningRoast, submitReading } from '@/lib/roast-session';
 
 const EMPTY_READINGS: RoastSession['dataPoints'] = [];
 
@@ -126,28 +126,23 @@ function useRoastSession(storageKey: string) {
     const math = useRoastingMath(time, session?.events ?? [], session?.dataPoints ?? []);
     const prediction = useInterpolation(session?.dataPoints ?? EMPTY_READINGS, time, session?.status === 'running');
     function setManualTemp(value: string) {
-        if (value && measurementRef.current === null) {
-            const t = storeRef.current ? elapsed(storeRef.current.draft) : 0;
-            measurementRef.current = t;
-            setMeasurementTime(t);
-        }
         if (!value) { measurementRef.current = null; setMeasurementTime(null); }
         setTemp(value);
     }
-    function captureMeasurement() {
-        const t = storeRef.current ? elapsed(storeRef.current.draft) : 0;
-        measurementRef.current = t;
-        setMeasurementTime(t);
+    function resetMeasurementTime() {
+        measurementRef.current = null;
+        setMeasurementTime(null);
     }
     function handleManualAdd() {
         const s = storeRef.current?.draft;
+        const recordedAt = Date.now();
         const value = Number(manualTemp);
-        const timestamp = measurementRef.current ?? (s ? elapsed(s) : 0);
-        if (!s || !manualTemp.trim() || !Number.isFinite(value) || value < 0 || value > 500 || !Number.isInteger(timestamp) || timestamp < 0 || timestamp > elapsed(s)) {
+        const timestamp = measurementRef.current ?? (s ? elapsed(s, recordedAt) : 0);
+        if (!s || !manualTemp.trim() || !Number.isFinite(value) || value < 0 || value > 500 || !Number.isInteger(timestamp) || timestamp < 0 || timestamp > elapsed(s, recordedAt)) {
             setError('温度は0〜500℃、計測時刻は開始から現在までで入力してください。');
             return;
         }
-        if (update(s => recordReading(s, timestamp, value), true)) setManualTemp('');
+        if (update(s => submitReading(s, value, measurementRef.current, recordedAt), true)) setManualTemp('');
     }
     function start() {
         const weight = storeRef.current?.draft.beanWeight;
@@ -202,7 +197,7 @@ function useRoastSession(storageKey: string) {
         setBeanWeight: (v: string) => update(s => s.status !== 'ready' ? s : ({ ...s, beanWeight: v.slice(0, 30) })),
         setNotes: (v: string) => update(s => ({ ...s, notes: v.slice(0, 10000) })),
         setMachine: (machine: MachineSettings) => update(s => s.status !== 'ready' ? s : ({ ...s, machine: { ...s.machine, probe: machine.probe } })),
-        manualTemp, setManualTemp, measurementTime, captureMeasurement,
+        manualTemp, setManualTemp, measurementTime, resetMeasurementTime,
         setMeasurementTime: (t: number) => { measurementRef.current = t; setMeasurementTime(t); }, handleManualAdd, logPhase,
         canUndo: !!session && session.status === 'running' && undoCount > 0,
         undoLast: () => {

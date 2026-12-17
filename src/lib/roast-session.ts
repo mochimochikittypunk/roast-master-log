@@ -85,6 +85,11 @@ export function endSession(session: RoastSession, now = Date.now()): RoastSessio
     return { ...session, status: 'ended', duration, events: [...session.events, { name: 'Drop', timestamp: duration, temperature: session.dataPoints.find(p => p.timestamp === duration)?.temperature ?? null, type: 'end' }] };
 }
 
+/** Use confirmation time unless the operator explicitly selected a historical measurement time. */
+export function submitReading(session: RoastSession, temperature: number, measurementTime: number | null = null, now = Date.now()): RoastSession {
+    return recordReading(session, measurementTime ?? elapsed(session, now), temperature, now);
+}
+
 export function recordReading(session: RoastSession, timestamp: number, temperature: number, now = Date.now()): RoastSession {
     if (session.status !== 'running' || !Number.isFinite(temperature) || temperature < 0 || temperature > 500 || !Number.isInteger(timestamp) || timestamp < 0 || timestamp > elapsed(session, now)) return session;
     // A corrected reading at the same second replaces the old reading. Recompute RoR after backdated entries.

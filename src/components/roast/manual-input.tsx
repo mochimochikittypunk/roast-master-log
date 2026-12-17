@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
 export function ManualInput() {
-    const { manualTemp, setManualTemp, handleManualAdd, measurementTime, setMeasurementTime, captureMeasurement, time, formatTime, session, isRunning } = useRoast();
+    const { manualTemp, setManualTemp, handleManualAdd, measurementTime, setMeasurementTime, resetMeasurementTime, time, formatTime, session, isRunning } = useRoast();
     const overdue = isRunning && time - (session?.dataPoints.at(-1)?.timestamp ?? 0) >= 30;
     const ended = session?.status === 'ended';
     return <div className="space-y-1 border-b border-slate-800 pb-2">
@@ -23,9 +23,10 @@ export function ManualInput() {
                     onChange={e => setMeasurementTime(Number(e.target.value))} className="w-16 rounded border border-slate-700 bg-slate-950 p-1" />
             </label>
             <span>{formatTime(measurementTime ?? time)}</span>
-            <button type="button" onClick={captureMeasurement} className="underline">今の時刻</button>
+            <span>{measurementTime === null ? '確定時刻で保存' : '指定時刻で保存'}</span>
+            {measurementTime !== null && <button type="button" onClick={resetMeasurementTime} className="underline">現在時刻に戻す</button>}
         </div>}
-        {isRunning && measurementTime !== null && time - measurementTime >= 30 && <p role="status" className="text-[11px] leading-4 text-amber-300">計測時刻が30秒以上前です。今の温度なら「今の時刻」を押してください。</p>}
+        {isRunning && measurementTime !== null && time - measurementTime >= 30 && <p role="status" className="text-[11px] leading-4 text-amber-300">指定した計測時刻が30秒以上前です。今の温度なら「現在時刻に戻す」を押してください。</p>}
         {overdue && <p role="status" className="text-[11px] leading-4 text-amber-300">前回の計測から30秒以上。温度を記録してください。</p>}
         {!isRunning && !ended && <p className="text-xs text-slate-400">投入温度を入力して開始（省略可）</p>}
     </div>;
