@@ -1,14 +1,22 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS test loader for the actual TypeScript modules. */
 const fs = require('node:fs');
 const ts = require('typescript');
+const path = require('node:path');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 // Run the actual TypeScript domain functions without adding a test-runner dependency.
-require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, filename);
+require.extensions['.ts'] = (module, filename) => {
+    const actualRequire = module.require.bind(module);
+    module.require = id => actualRequire(id.startsWith('@/') ? path.join(__dirname, '../src', id.slice(2)) : id);
+    module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, filename);
+};
 const { newSession, resetSession, discardRunningRoast, restoreStore, loadStoredRoasts, saveStoredRoasts, asLoringSession, recordPhase, sessionFromReference, startSession, endSession, elapsed, recordReading, changeControl, referenceTemperature, chartPoints, parseStore, parseImport } = require('../src/lib/roast-session.ts');
 const { createPredictionModel, predictTemperature, PREDICTION_LIMIT_SECONDS } = require('../src/lib/roast-prediction.ts');
-const { calculateRoR, calculatePhaseRatios } = require('../src/lib/roast-math.ts');
+const { calculateDTR, calculateRoR, calculatePhaseRatios } = require('../src/lib/roast-math.ts');
 const { buildChartRows } = require('../src/lib/roast-chart.ts');
+const { useRoastingMath } = require('../src/hooks/useRoastingMath.ts');
 const running = () => startSession({ ...newSession(), currentGas: 60 }, 180, 100000);
 const ended = () => endSession(recordReading(running(), 60, 120, 160000), 220000);
 
@@ -597,4 +605,151 @@ test('disabled Supabase integration rejects before constructing a client or requ
         delete require.cache[featuresPath];
         delete require.cache[clientPath];
     }
+});
+
+
+// Run the application's actual React calculation hook, not a duplicate implementation of its formula.
+function inspectRoastingMath(currentTime, events, dataPoints = []) {
+    let result;
+    function Probe() {
+        result = useRoastingMath(currentTime, events, dataPoints);
+        return null;
+    }
+    renderToStaticMarkup(React.createElement(Probe));
+    return result;
+}
+function near(actual, expected) { assert.ok(Math.abs(actual - expected) < 1e-9, `expected ${expected}, got ${actual}`); }
+
+const manualCrack = { name: '1st Crack', timestamp: 510, temperature: null, type: 'phase_change', source: 'manual' };
+
+test('DTR uses development seconds divided by total seconds: 1:30 / 10:00 = 15%', () => {
+    assert.equal(calculateDTR(90, 600), 15);
+    const result = inspectRoastingMath(600, [manualCrack]);
+    assert.equal(result.dtr, 15);
+    assert.equal(result.currentPhase, 'development');
+});
+
+test('DTR tracks successive elapsed seconds without requiring a new temperature or event', () => {
+    const events = [manualCrack];
+    for (const [time, expected] of [[509, 0], [510, 0], [540, 5.555555555555555], [600, 15], [601, 15.1414309484193], [660, 22.727272727272727]]) {
+        near(inspectRoastingMath(time, events).dtr, expected);
+    }
+});
+
+test('DTR denominator continues growing: 2:00 development at 10:30 total is 19.047619%', () => {
+    near(inspectRoastingMath(630, [manualCrack]).dtr, 19.047619047619047);
+    assert.notEqual(inspectRoastingMath(630, [manualCrack]).dtr, 20);
+});
+
+test('DTR waits for first crack and does not depend on yellow-point availability', () => {
+    assert.equal(inspectRoastingMath(0, []).dtr, 0);
+    assert.equal(inspectRoastingMath(600, []).dtr, 0);
+    assert.equal(inspectRoastingMath(600, [{ name: 'Yellow', timestamp: 300, temperature: 170, type: 'phase_change' }]).dtr, 0);
+    assert.equal(inspectRoastingMath(600, [manualCrack]).dtr, 15);
+    assert.equal(inspectRoastingMath(600, [{ ...manualCrack, name: 'First Crack' }]).dtr, 15);
+});
+
+test('automatic 203C crossing establishes the same DTR origin as a manual first crack at that time', () => {
+    let draft = startSession(newSession(), 100, 100000);
+    draft = recordReading(draft, 480, 200, 580000);
+    draft = recordReading(draft, 540, 206, 640000);
+    const crack = draft.events.find(e => e.name === '1st Crack');
+    assert.equal(crack.timestamp, 510);
+    assert.equal(crack.source, 'temperature');
+    assert.equal(inspectRoastingMath(600, draft.events, draft.dataPoints).dtr, 15);
+    near(inspectRoastingMath(630, draft.events, draft.dataPoints).dtr, 19.047619047619047);
+});
+
+test('automatic first crack preserves fractional crossing time instead of rounding the DTR origin', () => {
+    let draft = startSession(newSession(), 100, 100000);
+    draft = recordReading(draft, 500, 202, 600000);
+    draft = recordReading(draft, 510, 206, 610000);
+    assert.equal(draft.events.find(e => e.name === '1st Crack').timestamp, 502.5);
+    assert.equal(inspectRoastingMath(600, draft.events, draft.dataPoints).dtr, 16.25);
+});
+
+test('RoR forecast crossing 203C alone cannot silently start the DTR clock', () => {
+    let draft = startSession(newSession(), 190, 100000);
+    draft = recordReading(draft, 60, 202, 160000);
+    const forecast = predictTemperature(createPredictionModel(draft.dataPoints), 90, true);
+    assert.equal(forecast.estimatedTemperature, 208);
+    assert.equal(inspectRoastingMath(90, draft.events, draft.dataPoints).dtr, 0);
+});
+
+test('manual first-crack override updates the origin once, with subsequent measurements leaving it intact', () => {
+    let draft = startSession(newSession(), 100, 100000);
+    draft = recordReading(draft, 480, 200, 580000);
+    draft = recordReading(draft, 540, 206, 640000);
+    assert.equal(inspectRoastingMath(600, draft.events, draft.dataPoints).dtr, 15);
+    draft = recordPhase(draft, '1st Crack', 640000);
+    assert.equal(inspectRoastingMath(600, draft.events, draft.dataPoints).dtr, 10);
+    draft = recordReading(draft, 570, 209, 670000);
+    assert.equal(inspectRoastingMath(600, draft.events, draft.dataPoints).dtr, 10);
+    assert.equal(draft.events.filter(e => e.name === '1st Crack').length, 1);
+});
+
+test('DTR freezes at drop, survives JSON round trip, and resets on discard', () => {
+    let draft = startSession(newSession(), 100, 100000);
+    draft = recordPhase(draft, '1st Crack', 610000);
+    const completed = endSession(draft, 700000);
+    assert.equal(completed.duration, 600);
+    assert.equal(inspectRoastingMath(elapsed(completed, 4000000), completed.events).dtr, 15);
+    const [restored] = parseImport(JSON.stringify({ version: 1, logs: [completed] }));
+    assert.equal(inspectRoastingMath(elapsed(restored, 5000000), restored.events).dtr, 15);
+    const reset = resetSession(draft);
+    assert.equal(inspectRoastingMath(elapsed(reset, 5000000), reset.events).dtr, 0);
+});
+
+test('DTR equals development share in phase ratios and the full phase sum is 100%', () => {
+    const events = [{ name: 'Yellow', timestamp: 300, temperature: 170, type: 'phase_change' }, manualCrack];
+    for (const time of [510, 540, 600, 660, 720]) {
+        const result = inspectRoastingMath(time, events);
+        near(result.phaseRatios.development, result.dtr);
+        near(result.phaseRatios.drying + result.phaseRatios.maillard + result.phaseRatios.development, 100);
+    }
+});
+
+test('9:30 total with 1:00 development reports 10.526%, with the same origin and seconds for display', () => {
+    const result = inspectRoastingMath(570, [manualCrack]);
+    assert.equal(result.developmentTime, 60);
+    assert.equal(result.firstCrack, manualCrack);
+    near(result.dtr, 60 / 570 * 100);
+});
+
+test('an early automatic crack can explain almost 20% at 9:30 and manual correction returns 10.526%', () => {
+    let draft = startSession(newSession(), 100, 100000);
+    draft = recordReading(draft, 450, 202, 550000);
+    // A reading captured at an old time can move the automatic 203C crossing earlier.
+    draft = recordReading(draft, 462, 204, 610000);
+    const automatic = inspectRoastingMath(570, draft.events, draft.dataPoints);
+    assert.equal(automatic.firstCrack.timestamp, 456);
+    assert.equal(automatic.firstCrack.source, 'temperature');
+    assert.equal(automatic.developmentTime, 114);
+    assert.equal(automatic.dtr, 20);
+    draft = recordPhase(draft, '1st Crack', 610000);
+    const corrected = inspectRoastingMath(570, draft.events, draft.dataPoints);
+    assert.equal(corrected.developmentTime, 60);
+    near(corrected.dtr, 60 / 570 * 100);
+});
+
+test('ETN timing reproduction: 203C saved at 7:42 but confirmed at 8:36.889 inflates DTR', () => {
+    // Relative times only; the original user export is not a test fixture.
+    const origin = 100000;
+    let draft = startSession(newSession(), 240, origin);
+    for (const [timestamp, temperature, confirmation] of [
+        [5, 67, 65.298], [93, 80, 94.987], [105, 88, 109.854],
+        [176, 130, 181.226], [297, 170, 313.555], [416, 190, 433.505],
+        [462, 203, 516.889], [556, 208, 557.519],
+    ]) draft = recordReading(draft, timestamp, temperature, origin + confirmation * 1000);
+    const finished = endSession(draft, origin + 587000);
+    const result = inspectRoastingMath(elapsed(finished), finished.events, finished.dataPoints);
+    assert.equal(result.firstCrack.timestamp, 462);
+    assert.equal(result.developmentTime, 125);
+    near(result.dtr, 21.29471890971039);
+    // The screenshot at 9:44 follows the same saved event, without needing a stalled timer.
+    near(inspectRoastingMath(584, draft.events).dtr, 20.89041095890411);
+    const reading = draft.dataPoints.find(p => p.temperature === 203);
+    near((reading.recordedAt - draft.startedAt) / 1000 - reading.timestamp, 54.889);
+    // Confirmation is not necessarily measurement time. Do not silently rewrite the saved log.
+    assert.equal(reading.timestamp, 462);
 });

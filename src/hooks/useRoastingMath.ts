@@ -27,22 +27,16 @@ export const useRoastingMath = (
         return 'drying';
     }, [events]);
 
-    // Calculate DTR
-    const dtr = useMemo(() => {
-        const fcEvent = events.find(e => e.name === '1st Crack' || e.name === 'First Crack');
-        if (!fcEvent || currentTime <= fcEvent.timestamp) return 0;
+    const firstCrack = events.find(e => e.name === '1st Crack' || e.name === 'First Crack') ?? null;
+    const developmentTime = firstCrack ? Math.max(0, currentTime - firstCrack.timestamp) : 0;
 
-        const devTime = currentTime - fcEvent.timestamp;
-        const total = currentTime;
-
-        return calculateDTR(devTime, total);
-    }, [events, currentTime]);
+    // All displayed development seconds and percentages share the same clock and origin.
+    const dtr = calculateDTR(developmentTime, currentTime);
 
     // Estimate End Time for specific DTR target
     const getEstimatedEndTime = (targetDTR: number) => {
-        const fcEvent = events.find(e => e.name === '1st Crack' || e.name === 'First Crack');
-        if (!fcEvent) return null;
-        return estimateFinishTime(fcEvent.timestamp, targetDTR);
+        if (!firstCrack) return null;
+        return estimateFinishTime(firstCrack.timestamp, targetDTR);
     };
 
     // Yellow Point auto-estimation (when Yellow not manually entered)
@@ -54,10 +48,10 @@ export const useRoastingMath = (
         return estimateYellowTime(dataPoints);
     }, [events, dataPoints]);
 
-    const fcTime = events.find(e => e.name === '1st Crack' || e.name === 'First Crack')?.timestamp ?? null;
+    const fcTime = firstCrack?.timestamp ?? null;
     const phaseOrderInvalid = effectiveYellowTime !== null && fcTime !== null && effectiveYellowTime > fcTime;
     const phaseRatios = useMemo<PhaseRatios>(() => calculatePhaseRatios(currentTime, effectiveYellowTime, fcTime)
         ?? { drying: 0, maillard: 0, development: 0 }, [currentTime, effectiveYellowTime, fcTime]);
 
-    return { currentPhase, dtr, getEstimatedEndTime, phaseRatios, phaseOrderInvalid };
+    return { currentPhase, dtr, developmentTime, firstCrack, getEstimatedEndTime, phaseRatios, phaseOrderInvalid };
 };

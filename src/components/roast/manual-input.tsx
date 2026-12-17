@@ -12,7 +12,6 @@ export function ManualInput() {
         <p className="text-xs font-medium text-slate-300">温度を記録</p>
         <div className="flex items-center gap-2">
             <Input aria-label="豆の温度（℃）" type="number" inputMode="decimal" min={0} max={500} step="0.1" placeholder="豆の温度" value={manualTemp} disabled={ended}
-                onFocus={() => { if (measurementTime === null) captureMeasurement(); }}
                 onChange={e => setManualTemp(e.target.value)}
                 className="bg-slate-950 border-slate-700 text-lg h-10 min-w-0 flex-1 font-mono text-right"
                 onKeyDown={e => { if (e.key === 'Enter' && isRunning) { e.preventDefault(); handleManualAdd(); } }} />
@@ -26,6 +25,7 @@ export function ManualInput() {
             <span>{formatTime(measurementTime ?? time)}</span>
             <button type="button" onClick={captureMeasurement} className="underline">今の時刻</button>
         </div>}
+        {isRunning && measurementTime !== null && time - measurementTime >= 30 && <p role="status" className="text-[11px] leading-4 text-amber-300">計測時刻が30秒以上前です。今の温度なら「今の時刻」を押してください。</p>}
         {overdue && <p role="status" className="text-[11px] leading-4 text-amber-300">前回の計測から30秒以上。温度を記録してください。</p>}
         {!isRunning && !ended && <p className="text-xs text-slate-400">投入温度を入力して開始（省略可）</p>}
     </div>;
